@@ -2,7 +2,8 @@
 // Құрылымы: geo360/{classId}/users/{login} = { j: JSON, upd } · geo360/{classId}/meta/exit = { j: JSON, upd }
 // Деректер JSON-жол түрінде сақталады: Realtime Database бос массивтерді өшіріп, массивтерді объектке айналдырмауы үшін.
 import * as S from './store.js';
-const CFG = window.GEO_FIREBASE;
+// ?test=… режимінде (скриншот, тексеру) демо деректер нақты сынып базасына түспеуі үшін бұлт өшіріледі
+const CFG = new URLSearchParams(location.search).has('test') ? null : window.GEO_FIREBASE;
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
 let D = null, db = null, ready = null, root = '';
 export const enabled = () => !!CFG;
