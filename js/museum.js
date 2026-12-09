@@ -521,6 +521,9 @@ export class MuseumWorld {
     const el = this.labels.domElement; let down = null;
     el.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
     el.addEventListener('pointerup', e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) this.pick(e); down = null; });
+    this.keys = {};
+    addEventListener('keydown', e => { if (!this.active || e.target.closest?.('input,textarea')) return; this.keys[e.code] = true; if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault(); });
+    addEventListener('keyup', e => { this.keys[e.code] = false; });
     this.root = null; this.labelsList = []; this.ex = new Map(); this.tr = new Map(); this.pickables = []; this.anim = [];
   }
   home(snap) { const cam = V3(0, 8.1, 16.9), tgt = V3(0, 0.4, 4.2); if (snap) { this.camera.position.copy(cam); this.controls.target.copy(tgt); this.tw = null; } else this.tw = { from: this.camera.position.clone(), to: cam, t0: this.controls.target.clone(), t1: tgt, k: 0 }; this.controls.maxDistance = 15.5; this.controls.minDistance = 3; }
@@ -635,7 +638,7 @@ export class MuseumWorld {
   collect(id) { const o = this.tr.get(id); if (!o) return; this.pickables = this.pickables.filter(x => x !== o); this.tr.delete(id); o.userData.fly = 0; this.flying = (this.flying || []).concat(o); }
   openChest() { this.ex.get('chest')?.open?.(); }
   enter() { this.labels.domElement.style.display = ''; this.controls.enabled = true; this.active = true; this.shift = -1; setTimeout(() => this.updateShift(), 50); }
-  exit() { this.labels.domElement.style.display = 'none'; this.controls.enabled = false; this.active = false; }
+  exit() { this.labels.domElement.style.display = 'none'; this.controls.enabled = false; this.active = false; this.keys = {}; }
   resize(w, h) { this.camera.aspect = w / h; this.labels.setSize(w, h); this.shift = -1; this.updateShift(); }
   // 3D көріністің ортасын сол жақ панельдерден оңға жылжыту
   updateShift() { const el = document.querySelector('.m-left'), card = document.getElementById('mCard'); const l = el && this.active ? el.getBoundingClientRect().right : 0; const r = card && !card.hidden && this.active ? innerWidth - card.getBoundingClientRect().left : 0; const sh = Math.round((l - r) / 2);
@@ -648,9 +651,23 @@ export class MuseumWorld {
     for (const [, o] of this.tr) { o.position.y = o.userData.base + 0.06 + Math.sin(t * 2 + o.userData.ph) * 0.05; o.rotation.y += dt * 0.8; }
     if (this.flying) this.flying = this.flying.filter(o => { o.userData.fly += dt; o.position.y += dt * 3; o.rotation.y += dt * 8; o.scale.setScalar(Math.max(0.01, 1 + o.userData.fly * 1.5 - o.userData.fly * o.userData.fly * 3)); if (o.userData.fly > 0.9) { this.root.remove(o); return false; } return true; });
     if (this.tw) { const w = this.tw; w.k = Math.min(1, w.k + dt / 1.1); const e = w.k * w.k * (3 - 2 * w.k); this.camera.position.lerpVectors(w.from, w.to, e); this.controls.target.lerpVectors(w.t0, w.t1, e); if (w.k >= 1) this.tw = null; }
+    // пернетақтамен жүру: W/S (↑/↓) — алға/артқа, A/D (←/→) — бұрылу
+    const k = this.keys, fwd = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), turn = (k.KeyA || k.ArrowLeft ? 1 : 0) - (k.KeyD || k.ArrowRight ? 1 : 0);
+    const cam = this.camera.position, tg = this.controls.target;
+    if (fwd || turn) {
+      this.tw = null;
+      if (turn) { const o = cam.clone().sub(tg).applyAxisAngle(V3(0, 1, 0), turn * dt * 1.0); cam.copy(tg).add(o); }
+      if (fwd) { const d = tg.clone().sub(cam); d.y = 0; d.normalize().multiplyScalar(fwd * dt * 5); tg.add(d); cam.add(d); }
+      const tr = Math.hypot(tg.x, tg.z), tl = R - 2.5; if (tr > tl) { const f = tl / tr, dx = tg.x * (f - 1), dz = tg.z * (f - 1); tg.x += dx; tg.z += dz; cam.x += dx; cam.z += dz; }
+    }
     this.controls.update();
-    const c = this.camera.position, rr = Math.hypot(c.x, c.z), lim = R - 0.7; if (rr > lim) { c.x *= lim / rr; c.z *= lim / rr; }
-    c.y = Math.max(0.6, Math.min(this.F?.id === 'top' ? 16 : H - 0.4, c.y));
+    // қабырғадан шықпау: камераны нысанаға қарай сәулемен жақындатамыз (бағыт өзгермейді — дірілдемейді)
+    const lim = R - 0.7, top = this.F?.id === 'top' ? 16 : H - 0.4, O = cam.clone().sub(tg);
+    let s = 1; const a = O.x * O.x + O.z * O.z, b = 2 * (tg.x * O.x + tg.z * O.z), cc = tg.x * tg.x + tg.z * tg.z - lim * lim;
+    if (a > 1e-6 && Math.hypot(cam.x, cam.z) > lim) { const q = (-b + Math.sqrt(Math.max(0, b * b - 4 * a * cc))) / (2 * a); s = Math.min(s, Math.max(0.05, q)); }
+    if (O.y > 1e-6 && tg.y + O.y > top) s = Math.min(s, (top - tg.y) / O.y);
+    if (O.y < -1e-6 && tg.y + O.y < 0.6) s = Math.min(s, (0.6 - tg.y) / O.y);
+    if (s < 1) cam.copy(tg).addScaledVector(O, Math.max(0.05, s));
   }
   render() { if (!this.root) return; this.renderer.render(this.scene, this.camera); this.labels.render(this.scene, this.camera); }
 }

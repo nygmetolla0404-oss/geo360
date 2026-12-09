@@ -56,13 +56,17 @@ const explore = new ExploreWorld(renderer, DATA, IMAGES, {
   onHud: (() => { let last = 0; return h => { const t = performance.now(); if (t - last < 120) return; last = t; $('#gAlt').textContent = Math.round(h.alt); $('#gSpd').textContent = Math.round(h.speed); }; })(),
   onTourStep: (i, n) => { $('#tourStep').textContent = `${i + 1}/${n}`; },
   onTourArrive: s => tourArrive(s),
-  onTourEnd: () => { tourOn = false; $('#tourCtl').hidden = true; $('#tourBtn').hidden = false; },
+  onTourEnd: () => { clearTimeout(tourTimer); tourOn = false; $('#tourCtl').hidden = true; $('#tourBtn').hidden = false; },
   onVehicleFallback: () => { toast('Бұл жерде тек су — дронмен ұшамыз'); setTimeout(vehButtons, 0); },
 });
 const yurt = new YurtWorld(renderer, id => yurtPick(id));
 const museum = new MuseumWorld(renderer, DATA, { onPick: () => { } });
 initMuseum(museum);
 map.exit(); explore.exit(); yurt.exit(); museum.exit();
+// басқару пернелері: батырма фокуста қалса, Space/Enter оны қайта баспасын; терезеден шыққанда перне «жабысып» қалмасын
+const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyE', 'KeyQ', 'ShiftLeft', 'ShiftRight']);
+addEventListener('keydown', e => { const a = document.activeElement; if (MOVE_KEYS.has(e.code) && a && a !== document.body && a.matches?.('button,a,[tabindex]') && !a.closest('input,textarea,select,form')) a.blur(); }, true);
+addEventListener('blur', () => { for (const w of [map, explore, museum]) if (w.keys) for (const k in w.keys) w.keys[k] = false; });
 
 let view = 'hero', world = 'map', heroT = 0;
 const clock = new THREE.Clock(); let frameSkip = 0;
@@ -96,8 +100,8 @@ function go(v, arg) {
   $('#yurtUI').hidden = v !== 'yurt'; $('#museumUI').hidden = v !== 'museum'; $('#hud').hidden = true; $('#touchctl').hidden = true;
   if (v !== 'map') closeCard();
   if (v === 'hero') { setWorld('map'); map.controls.enabled = false; view = 'hero'; page.hidden = true; document.body.dataset.view = 'hero'; return; }
-  if (v === 'map') { if (world === 'explore') backToMap(true); setWorld('map'); view = 'map'; page.hidden = true; document.body.dataset.view = 'map'; map.controls.enabled = !map.vehMode; if (heroT) { map.overview(); heroT = 0; } updateNextBar(); return; }
-  if (v === 'museum') { if (world === 'explore') backToMap(true); setWorld('museum'); view = 'museum'; page.hidden = true; document.body.dataset.view = 'museum'; showMuseum(arg); return; }
+  if (v === 'map') { if (world === 'explore') backToMap(true); setWorld('map'); if (!map.active) map.enter(); view = 'map'; page.hidden = true; document.body.dataset.view = 'map'; map.controls.enabled = !map.vehMode; if (heroT) { map.overview(); heroT = 0; } updateNextBar(); return; }
+  if (v === 'museum') { if (world === 'explore') backToMap(true); setWorld('museum'); view = 'museum'; page.hidden = true; document.body.dataset.view = 'museum'; showMuseum(arg); if (!TEST && !sessionStorage.mk) { sessionStorage.mk = 1; toast('Музейде жүру: W/S (↑/↓) — алға/артқа, A/D (←/→) — бұрылу, тышқанмен — айналдыру', 5000); } return; }
   if (v === 'yurt') { setWorld('yurt'); view = 'yurt'; page.hidden = true; document.body.dataset.view = 'yurt'; renderYurt(); V.say(C.sections.yurt, 'Киіз үй-сынып'); return; }
   if (world !== 'map') setWorld('map');
   map.controls.enabled = false;
@@ -425,6 +429,17 @@ if (TEST) {
     else if (v === 'creature') { go('map'); await enterPortal(arg || 'altai'); const a = explore.animals[0]; if (a) showCreature('fauna', a.id); await wait(2500); }
     else if (v === 'auth') openAuth(arg || 'login');
     else go(v, arg);
+    if (Q.get('veh') && v === 'map') { $(`#mapTools [data-mv="${Q.get('veh')}"]`)?.click(); await wait(300); }
+    if (Q.get('press')) { // тест: нақты пернелерді басып, көліктің жылжығанын тексеру
+      const P = () => { const p = world === 'explore' ? explore.pos : world === 'map' ? map.veh?.pos : (world === 'museum' ? museum.camera : null)?.position; return p ? [p.x, p.y, p.z].map(n => n.toFixed(1)).join(',') : '-'; };
+      if (Q.get('tour') && world === 'explore') { $('#tourBtn').click(); for (let i = 0; i < 20; i++) explore.update(0.05); }
+      const tourBefore = explore.tour ? 'tourOn' : 'tourOff';
+      const before = P() + ';' + tourBefore; const tgt = Q.get('tgt') === 'btn' ? ($('#mapTools [data-mv].on') || document.body) : document.body; tgt.focus?.();
+      for (const c of Q.get('press').split(',')) tgt.dispatchEvent(new KeyboardEvent('keydown', { code: c, key: c, bubbles: true }));
+      const W = world === 'explore' ? explore : world === 'map' ? map : museum; for (let i = 0; i < 40; i++) W.update(0.05); // 2 с ойын уақыты
+      const mid = P() + ';k=' + JSON.stringify(map.keys) + ';v=' + (map.veh ? map.veh.vel.toArray().map(n => n.toFixed(2)) : '') + ';t=' + (map.t || 0).toFixed(2) + ';et=' + (explore.t || 0).toFixed(2); for (const c of Q.get('press').split(',')) tgt.dispatchEvent(new KeyboardEvent('keyup', { code: c, key: c, bubbles: true }));
+      document.body.dataset.probe = `${world}|${before}|${mid}|${explore.tour ? "tour" : ""}|${map.vehMode || ""}|act=${map.active}|keys=${JSON.stringify(map.keys)}|view=${view}`;
+    }
     V.stop(); document.body.dataset.ready = '1';
   })();
 } else document.body.dataset.ready = '1';

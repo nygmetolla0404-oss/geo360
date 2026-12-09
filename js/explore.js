@@ -715,7 +715,9 @@ export class ExploreWorld {
     let up = (k.Space || k.KeyE || k.KeyR ? 1 : 0) - (k.ShiftLeft || k.ShiftRight || k.KeyQ || k.KeyF ? 1 : 0) + this.lift;
     const boost = (k.ControlLeft || k.KeyB) ? 2 : 1;
     const gy = this.ground(this.pos.x, this.pos.z);
-    if (this.focusF && (Math.abs(fwd) > 0.1 || Math.abs(turn) > 0.1 || Math.abs(up) > 0.1)) { this.unfocus(); this.hooks.onUnfocus?.(); }
+    const manual = Math.abs(fwd) > 0.1 || Math.abs(turn) > 0.1 || Math.abs(up) > 0.1;
+    if (this.focusF && manual) { this.unfocus(); this.hooks.onUnfocus?.(); }
+    if (this.tour && manual) this.stopTour(); // оқушы өзі басқарса — гид-тур тоқтайды, көлік енді тек оған бағынады
     if (this.tour && this.tour.moving) {
       const T = this.tour, tg = T.target.clone(); const off = V3(Math.sin(t * 0.2) * 20, 0, 30);
       const want = tg.clone().add(off); want.y = isCar ? this.pos.y : Math.max(tg.y, this.ground(want.x, want.z)) + 14;
