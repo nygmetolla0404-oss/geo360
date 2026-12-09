@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { fbm, ridged, noise2, clamp, smooth, lerp, mat, makeSky, waterMaterial, canvasTex, rng, disposeTree } from './util.js';
 import * as M from './models.js';
-import { createAnimal } from './creatures.js';
+import { createAnimal, createPlant, modelBox } from './creatures.js';
 
 const S = 1600, SEG = 220;
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -650,6 +650,36 @@ export class ExploreWorld {
       if (o) { const pk = o.userData.pick; this.hooks.onInfo(pk.type, pk.id); return; }
     }
   }
+  // ---------------- фокус: гид айтып тұрған нысан үлкейеді, камера жақындайды ----------------
+  focusOn(kind, id) {
+    this.unfocus();
+    let obj = null, A = null, temp = false;
+    if (kind === 'fauna') {
+      A = this.animals.filter(a => a.id === id).sort((a, b) => a.o.position.distanceTo(this.pos) - b.o.position.distanceTo(this.pos))[0];
+      if (A) obj = A.o;
+    } else if (kind === 'flora' && this.flora[id]) {
+      obj = createPlant(this.flora[id]); temp = true;
+      const ahead = this.pos.clone().add(V3(Math.sin(this.yaw) * 14, 0, Math.cos(this.yaw) * 14));
+      if (this.cfg.water !== null && this.height(ahead.x, ahead.z) < this.cfg.water + 0.5) ahead.copy(this.pos);
+      obj.position.set(ahead.x, this.height(ahead.x, ahead.z), ahead.z); obj.scale.setScalar(0.01); this.scene.add(obj);
+    }
+    if (!obj) return false;
+    const base = temp ? 1 : obj.scale.x;
+    obj.scale.setScalar(temp ? 1 : base); const bb = modelBox(obj), sz = bb.getSize(V3());
+    const size = Math.max(sz.x, sz.y, sz.z) / (temp ? 1 : 1);
+    const want = temp ? Math.max(1, 7 / Math.max(size, 0.1)) : base * Math.max(2.2, Math.min(4, 9 / Math.max(size, 0.1)));
+    if (!temp) obj.scale.setScalar(base);
+    this.focusF = { obj, A, base, temp, want, size0: size / (temp ? 1 : base), ang: this.yaw + Math.PI * 0.8, k: 0, look: obj.position.clone() };
+    if (A) A.focus = true;
+    this.vel.set(0, 0, 0);
+    return true;
+  }
+  unfocus() {
+    const F = this.focusF; if (!F) return; this.focusF = null;
+    if (F.temp) { this.scene.remove(F.obj); disposeTree(F.obj); }
+    else { F.obj.scale.setScalar(F.base); if (F.A) F.A.focus = false; }
+    this.snapBack = true;
+  }
   // ---------------- tour ----------------
   startTour() {
     const [sx, , sz] = this.cfg.start;
@@ -661,7 +691,7 @@ export class ExploreWorld {
   }
   stopTour() { this.tour = null; this.hooks.onTourEnd?.(false); }
   nextStop() {
-    const T = this.tour; if (!T) return;
+    const T = this.tour; if (!T) return; this.unfocus();
     T.i++;
     if (T.i >= T.stops.length) { this.tour = null; this.hooks.onTourEnd?.(true); return; }
     const s = T.stops[T.i];
@@ -685,6 +715,7 @@ export class ExploreWorld {
     let up = (k.Space || k.KeyE || k.KeyR ? 1 : 0) - (k.ShiftLeft || k.ShiftRight || k.KeyQ || k.KeyF ? 1 : 0) + this.lift;
     const boost = (k.ControlLeft || k.KeyB) ? 2 : 1;
     const gy = this.ground(this.pos.x, this.pos.z);
+    if (this.focusF && (Math.abs(fwd) > 0.1 || Math.abs(turn) > 0.1 || Math.abs(up) > 0.1)) { this.unfocus(); this.hooks.onUnfocus?.(); }
     if (this.tour && this.tour.moving) {
       const T = this.tour, tg = T.target.clone(); const off = V3(Math.sin(t * 0.2) * 20, 0, 30);
       const want = tg.clone().add(off); want.y = isCar ? this.pos.y : Math.max(tg.y, this.ground(want.x, want.z)) + 14;
@@ -738,6 +769,16 @@ export class ExploreWorld {
     cp.y = Math.max(cp.y, this.ground(cp.x, cp.z) + 2);
     if (this.snapCam) { this.camera.position.copy(cp); this.snapCam = false; } else this.camera.position.lerp(cp, Math.min(1, dt * 6));
     this.camera.lookAt(target);
+    if (this.focusF) {
+      const F = this.focusF; F.k = Math.min(1, F.k + dt * 1.2);
+      const sc = F.obj.scale.x + (F.want - F.obj.scale.x) * Math.min(1, dt * 2.5); F.obj.scale.setScalar(sc);
+      const size = F.size0 * sc, c = F.obj.position.clone().add(V3(0, size * 0.45, 0));
+      if (!this.dragging) F.ang += dt * 0.18; else F.ang = this.yaw + Math.PI + this.camYaw;
+      const d = size * 1.7 + 4;
+      const want = c.clone().add(V3(Math.sin(F.ang) * d, size * 0.35 + 2, Math.cos(F.ang) * d)); want.y = Math.max(want.y, this.ground(want.x, want.z) + 1.5);
+      F.cam = (F.cam || this.camera.position.clone()).lerp(want, Math.min(1, dt * 2.2)); F.look.lerp(c, Math.min(1, dt * 3));
+      this.camera.position.copy(F.cam); this.camera.lookAt(F.look);
+    }
     if (!this.dragging) this.camYaw = lerpAngle(this.camYaw, 0, dt * 0.4 * (Math.abs(fwd) > 0.1 ? 3 : 0));
     // ---- sun follows
     this.sun.position.copy(this.pos).addScaledVector(this.sunDir, 400); this.sun.target.position.copy(this.pos);
@@ -756,6 +797,7 @@ export class ExploreWorld {
   }
   updateAnimal(A, dt, t) {
     const C = this.cfg, o = A.o;
+    if (A.focus) { A.a.update(dt, !!A.fly, !!A.fly); if (!A.fly) o.position.y = A.aqua ? Math.max(this.height(o.position.x, o.position.z), (C.water ?? 0) - 0.3) : this.height(o.position.x, o.position.z); return; }
     if (A.fly) {
       const R = 40 + (A.phase % 3) * 15, sp = 0.25 + (A.phase % 1) * 0.1, a = t * sp + A.phase;
       const cy = Math.max(this.ground(A.home.x, A.home.z), C.water ?? -1e9) + (A.a.glb ? 9 : 30 + (A.phase % 2) * 15);
@@ -785,7 +827,7 @@ export class ExploreWorld {
     A.a.update(dt, moving);
   }
   enter() { this.active = true; this.labels.domElement.style.display = ''; }
-  exit() { this.active = false; this.labels.domElement.style.display = 'none'; this.tour = null; this.keys = {}; }
+  exit() { this.unfocus(); this.active = false; this.labels.domElement.style.display = 'none'; this.tour = null; this.keys = {}; }
   resize(w, h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.labels.setSize(w, h); }
   render() { if (this.scene) { this.renderer.render(this.scene, this.camera); this.labels.render(this.scene, this.camera); } }
   dispose() {

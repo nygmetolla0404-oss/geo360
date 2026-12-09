@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { canvasTex, mat } from './util.js';
 
-const R = 14, WALL = 4.2, ROOF = 9.2;
+const R = 18, WALL = 4.4, ROOF = 10.4;
 function ornament(c, x, y, s, col) { c.strokeStyle = col; c.lineWidth = s * .12; c.beginPath(); c.moveTo(x - s, y); c.quadraticCurveTo(x - s, y - s, x - s * .3, y - s * .7); c.quadraticCurveTo(x, y - s * .4, x, y); c.quadraticCurveTo(x, y - s * .4, x + s * .3, y - s * .7); c.quadraticCurveTo(x + s, y - s, x + s, y); c.stroke(); }
 function tekemetTex() {
   return canvasTex(1024, 1024, (c, w, h) => {
@@ -50,10 +50,10 @@ export class YurtWorld {
   constructor(renderer, onPick) {
     this.renderer = renderer; this.onPick = onPick; this.people = new Map(); this.t = 0;
     const s = this.scene = new THREE.Scene(); s.background = new THREE.Color('#2a1a10'); s.fog = new THREE.Fog('#2a1a10', 30, 70);
-    this.camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, .1, 200); this.camera.position.set(0, 5.4, 11.2);
+    this.camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, .1, 200); this.camera.position.set(0, 5.0, 15.6);
     this.labels = new CSS2DRenderer(); this.labels.domElement.className = 'labels yurt-labels'; this.labels.setSize(innerWidth, innerHeight); this.labels.domElement.style.display = 'none';
     document.getElementById('stage').appendChild(this.labels.domElement);
-    this.controls = new OrbitControls(this.camera, this.labels.domElement); Object.assign(this.controls, { enableDamping: true, minDistance: 4, maxDistance: 11.8, maxPolarAngle: 1.45, enablePan: false }); this.controls.target.set(0, 2.4, 0); this.controls.enabled = false;
+    this.controls = new OrbitControls(this.camera, this.labels.domElement); Object.assign(this.controls, { enableDamping: true, minDistance: 4, maxDistance: 17, maxPolarAngle: 1.42, enablePan: false }); this.controls.target.set(0, 1.4, -3); this.controls.enabled = false;
     this.build();
   }
   build() {
@@ -86,9 +86,9 @@ export class YurtWorld {
     this.flames = [];
     for (let i = 0; i < 5; i++) { const f = new THREE.Mesh(new THREE.ConeGeometry(.3 + Math.random() * .2, 1.1 + Math.random() * .6, 8), new THREE.MeshBasicMaterial({ color: i % 2 ? '#ffb347' : '#ff6a1a', transparent: true, opacity: .85 })); f.position.set((Math.random() - .5) * .7, 1.0, (Math.random() - .5) * .7); s.add(f); this.flames.push(f); }
     // дастарқан + кесе, самаурын
-    const dast = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, .5, 48), mat('#5a3a22', { r: .5 })); dast.position.set(0, .25, -5.5); dast.castShadow = true; s.add(dast);
-    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28; const k = new THREE.Mesh(new THREE.CylinderGeometry(.22, .14, .22, 16), mat('#f7f3ea', { r: .2 })); k.position.set(Math.cos(a) * 1.8, .62, -5.5 + Math.sin(a) * 1.8); s.add(k); }
-    const sam = new THREE.Mesh(new THREE.CylinderGeometry(.45, .6, 1.2, 24), mat('#d4ad52', { m: 1, r: .25 })); sam.position.set(0, 1.1, -5.5); s.add(sam);
+    const dast = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, .5, 48), mat('#5a3a22', { r: .5 })); dast.position.set(0, .25, -7.6); dast.castShadow = true; s.add(dast);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28; const k = new THREE.Mesh(new THREE.CylinderGeometry(.22, .14, .22, 16), mat('#f7f3ea', { r: .2 })); k.position.set(Math.cos(a) * 1.8, .62, -7.6 + Math.sin(a) * 1.8); s.add(k); }
+    const sam = new THREE.Mesh(new THREE.CylinderGeometry(.45, .6, 1.2, 24), mat('#d4ad52', { m: 1, r: .25 })); sam.position.set(0, 1.1, -7.6); s.add(sam);
     // кебеже, жүк (төрдегі сандықтар)
     for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1, 1.1), mat(['#7a2f1e', '#1f4f8f', '#7a2f1e'][i], { r: .6 })); b.position.set(-2.4 + i * 2.4, .55, -R + 1.1); b.castShadow = true; s.add(b);
       const t = new THREE.Mesh(new THREE.BoxGeometry(2.0, .9, 1), mat('#efe3c8')); t.position.set(-2.4 + i * 2.4, 1.55, -R + 1.1); s.add(t); }
@@ -106,23 +106,26 @@ export class YurtWorld {
         const lab = new CSS2DObject(el); lab.position.y = 3.3; g.add(lab); this.scene.add(g); o = { g, lab, ph: Math.random() * 6 }; this.people.set(p.id, o); }
       o.p = p;
       const el = o.lab.element; el.className = 'ylab ' + (p.online ? 'on' : 'off') + (p.teacher ? ' t' : ''); el.style.setProperty('--c', p.color); el.innerHTML = `<i></i>${p.name}`;
-      if (p.teacher) { o.g.position.set(0, 0, -R + 3.4); o.g.rotation.y = 0; }
-      else { const i = students.indexOf(p), span = Math.PI * 1.55, a = Math.PI / 2 + span / 2 - (n === 1 ? span / 2 : i / (n - 1) * span), rr = R * .66; o.g.position.set(Math.cos(a) * rr, 0, Math.sin(a) * rr * -1 + 0); o.g.lookAt(0, 0, 0); }
+      if (p.teacher) { o.g.position.set(0, 0, -R + 4.2); o.g.rotation.y = 0; }
+      else { const i = students.indexOf(p), rr = R * .7, side = i % 2 ? -1 : 1, k = Math.floor(i / 2), m = Math.ceil(n / 2), g0 = .62, g1 = Math.PI - .62; const f = m === 1 ? .5 : k / (m - 1); const a = g0 + f * (g1 - g0); o.g.position.set(Math.sin(a) * rr * side, 0, Math.cos(a) * rr); o.g.lookAt(0, 0, 0); }
       o.g.userData.mats.forEach(m => { if (!m.userData.base) m.userData.base = m.color.clone(); const gray = m.userData.base.clone().lerp(new THREE.Color('#8d8d8d'), .75); m.color.copy(p.online ? m.userData.base : gray); m.transparent = !p.online; m.opacity = p.online ? 1 : .55; });
       o.g.userData.glow.intensity = p.online ? 4 : 0;
     });
   }
-  focus(id) { const o = this.people.get(id); if (!o) return; const p = o.g.position; this.tween = { from: this.camera.position.clone(), to: new THREE.Vector3(p.x * .45, 5, p.z * .45).add(new THREE.Vector3(0, 0, 0)), t0: this.controls.target.clone(), t1: new THREE.Vector3(p.x, 2, p.z), k: 0 }; }
-  enter() { this.labels.domElement.style.display = ''; this.controls.enabled = true; this.active = true; }
+  focus(id) { const o = this.people.get(id); if (!o) return; const p = o.g.position; this.tween = { from: this.camera.position.clone(), to: new THREE.Vector3(p.x * .4, 4.6, p.z * .4 + 2).add(new THREE.Vector3(0, 0, 0)), t0: this.controls.target.clone(), t1: new THREE.Vector3(p.x, 2, p.z), k: 0 }; }
+  enter() { this.labels.domElement.style.display = ''; this.controls.enabled = true; this.active = true; this.shift = -1; setTimeout(() => this.updateShift(), 50); }
   exit() { this.labels.domElement.style.display = 'none'; this.controls.enabled = false; this.active = false; }
-  resize(w, h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.labels.setSize(w, h); }
+  resize(w, h) { this.camera.aspect = w / h; this.labels.setSize(w, h); this.shift = -1; this.updateShift(); }
+  updateShift() { const el = document.getElementById('yurtLegend'); const sh = el && this.active ? Math.round(el.getBoundingClientRect().right / 2) : 0; if (sh === this.shift) return; this.shift = sh; this.camera.aspect = innerWidth / innerHeight; if (sh) this.camera.setViewOffset(innerWidth, innerHeight, -sh, 0, innerWidth, innerHeight); else this.camera.clearViewOffset(); this.camera.updateProjectionMatrix(); }
   update(dt) {
     this.t += dt; const t = this.t;
+    if ((this._sf = (this._sf || 0) + 1) % 15 === 0) this.updateShift();
     this.fire.intensity = 26 + Math.sin(t * 13) * 4 + Math.sin(t * 7.3) * 3;
     this.flames.forEach((f, i) => { f.scale.y = 1 + Math.sin(t * 9 + i) * .25; f.rotation.y += dt * 2; });
     for (const o of this.people.values()) { if (o.p?.online) { o.g.children[0].position.y = 1.05 + Math.sin(t * 2 + o.ph) * .03; const arm = o.g.userData.armR; if (arm) arm.rotation.x = -1.0 + Math.max(0, Math.sin(t * 1.2 + o.ph)) * (o.p.teacher ? -.9 : -.5); } }
     if (this.tween) { const w = this.tween; w.k = Math.min(1, w.k + dt / 1.2); const e = w.k * w.k * (3 - 2 * w.k); this.camera.position.lerpVectors(w.from, w.to, e); this.controls.target.lerpVectors(w.t0, w.t1, e); if (w.k >= 1) this.tween = null; }
     this.controls.update();
+    const c = this.camera.position, rr = Math.hypot(c.x, c.z); if (rr > R - .8) { c.x *= (R - .8) / rr; c.z *= (R - .8) / rr; } c.y = Math.max(1.2, Math.min(c.y, WALL + (ROOF - WALL) * Math.max(0, 1 - rr / R) * 1.6 - .3, ROOF - 1.2));
   }
   render() { this.renderer.render(this.scene, this.camera); this.labels.render(this.scene, this.camera); }
 }

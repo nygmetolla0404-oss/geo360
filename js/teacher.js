@@ -26,11 +26,11 @@ export function renderTeacher(root) {
   const sc = v => `<span class="sc" style="background:${scColor(v)}">${v == null ? '—' : v + '%'}</span>`;
 
   if (tab === 'class') {
-    B.innerHTML = users.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Оқушы</th><th>Логин</th><th>Күйі</th><th>Соңғы кіру</th><th>Кірулер</th><th>Ұпай</th><th>Кіріс</th><th>Шығыс</th><th>Өсу</th><th>Маршрут</th><th>Белгі</th><th></th></tr></thead><tbody>
+    B.innerHTML = users.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Оқушы</th><th>Логин</th><th>Күйі</th><th>Соңғы кіру</th><th>Кірулер</th><th>Ұпай</th><th>Кіріс</th><th>Шығыс</th><th>Өсу</th><th>Маршрут</th><th>Музей</th><th>Белгі</th><th></th></tr></thead><tbody>
       ${users.map(u => { const last = u.sessions[u.sessions.length - 1]; return `<tr><td><b>${esc(u.name)}</b><br><small class="muted">${esc(u.cls)}</small></td><td>${esc(u.login)}</td>
       <td><span class="st ${S.isOnline(u) ? 'on' : ''}"><i></i>${S.isOnline(u) ? 'желіде' : 'желіден тыс'}</span></td><td>${fmtTime(last?.in)}</td><td>${u.sessions.length}</td><td><b>${u.points}</b></td>
       <td>${sc(u.diagA?.total)}</td><td>${sc(u.diagB?.total)}</td><td>${u.diagA && u.diagB ? `<b style="color:${u.diagB.total >= u.diagA.total ? '#16a34a' : '#dc2626'}">${u.diagB.total - u.diagA.total >= 0 ? '+' : ''}${u.diagB.total - u.diagA.total}%</b>` : '—'}</td>
-      <td>${u.route ? routeProgress(u) + '%' : '—'}</td><td>${u.badges.length}</td>
+      <td>${u.route ? routeProgress(u) + '%' : '—'}</td><td>${u.prog.museum ? `${Math.max(...u.prog.museum.open)}/8 қаб. · ${u.prog.museum.items.length} қаз.` : '—'}</td><td>${u.badges.length}</td>
       <td><button class="btn ghost sm" data-v="${u.login}">Ашу</button> <button class="btn ghost sm" data-pw="${u.login}" title="Құпиясөзді жаңарту"><span data-i="key"></span></button> <button class="btn red sm" data-del="${u.login}" title="Өшіру"><span data-i="trash"></span></button></td></tr>`; }).join('')}
       </tbody></table></div>` : `<div class="panel"><h3><span data-i="users"></span>Сынып әзірге бос</h3><p>«Оқушыларды қосу» бөлімінде тізімді енгізіңіз немесе оқушылар өздері тіркелсін.</p></div>`;
     icons(B);

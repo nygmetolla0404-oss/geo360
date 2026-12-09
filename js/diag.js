@@ -1,4 +1,4 @@
-// Кіріс (А) және шығыс (B) диагностикасы: 24 PISA форматындағы тапсырма → домендер бойынша нәтиже → жеке маршрут
+// Кіріс (А) және шығыс (B) диагностикасы: 12 PISA форматындағы тапсырма → домендер бойынша нәтиже → жеке маршрут
 import C from './content.js';
 import * as S from './store.js';
 import * as V from './voice.js';
@@ -14,7 +14,7 @@ export function renderDiag(root, variant) {
   const seed = [...u.login].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) + (variant === 'B' ? 99 : 0);
   const intro = () => {
     root.innerHTML = `<div class="diag">
-      <div class="pg-head"><div><div class="eyebrow">${variant === 'B' ? 'Шығыс диагностикасы' : 'Кіріс диагностикасы'} · 24 тапсырма · ≈ 20 минут</div><h2>Функционалдық сауаттылық</h2>
+      <div class="pg-head"><div><div class="eyebrow">${variant === 'B' ? 'Шығыс диагностикасы' : 'Кіріс диагностикасы'} · ${items.length} тапсырма · ≈ 10 минут</div><h2>Функционалдық сауаттылық</h2>
       <p>Тапсырмалар алты доменді қамтиды. Әр мәтінді мұқият оқы немесе тыңда. Бұл баға емес — бұл сенің ${variant === 'B' ? 'өсуіңді өлшеу' : 'жеке маршрутыңның бастауы'}.</p></div></div>
       <div class="grid g3">${C.domains.map(d => `<div class="panel" style="--c:${d.color}"><span class="tag">${esc(d.short)}</span><h3 style="margin-top:8px;font-size:20px">${esc(d.name)}</h3><p class="muted" style="font-size:13px">${esc(d.desc)}</p></div>`).join('')}</div>
       <div style="display:flex;gap:10px;justify-content:center;margin-top:24px"><button class="btn gold lg" id="dStart"><span data-i="play"></span>Бастау</button></div></div>`;

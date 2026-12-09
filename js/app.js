@@ -7,6 +7,8 @@ import { ICONS } from './icons.js';
 import { MapWorld, toXZ } from './map.js';
 import { ExploreWorld } from './explore.js';
 import { YurtWorld } from './yurt.js';
+import { MuseumWorld } from './museum.js';
+import { initMuseum, showMuseum, forceOpen } from './museumui.js';
 import * as S from './store.js';
 import * as V from './voice.js';
 import * as CL from './cloud.js';
@@ -58,7 +60,9 @@ const explore = new ExploreWorld(renderer, DATA, IMAGES, {
   onVehicleFallback: () => { toast('Бұл жерде тек су — дронмен ұшамыз'); setTimeout(vehButtons, 0); },
 });
 const yurt = new YurtWorld(renderer, id => yurtPick(id));
-map.exit(); explore.exit(); yurt.exit();
+const museum = new MuseumWorld(renderer, DATA, { onPick: () => { } });
+initMuseum(museum);
+map.exit(); explore.exit(); yurt.exit(); museum.exit();
 
 let view = 'hero', world = 'map', heroT = 0;
 const clock = new THREE.Clock(); let frameSkip = 0;
@@ -72,13 +76,14 @@ renderer.setAnimationLoop(() => {
     map.update(dt); map.render();
   } else if (world === 'explore') { explore.update(dt); explore.render(); }
   else if (world === 'yurt') { yurt.update(dt); yurt.render(); }
+  else if (world === 'museum') { museum.update(dt); museum.render(); }
 });
-addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); map.resize(innerWidth, innerHeight); explore.resize(innerWidth, innerHeight); yurt.resize(innerWidth, innerHeight); });
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); map.resize(innerWidth, innerHeight); explore.resize(innerWidth, innerHeight); yurt.resize(innerWidth, innerHeight); museum.resize(innerWidth, innerHeight); });
 function setWorld(w) {
   if (world === w) return;
-  if (world === 'map') map.exit(); if (world === 'explore') explore.exit(); if (world === 'yurt') yurt.exit();
+  if (world === 'map') map.exit(); if (world === 'explore') explore.exit(); if (world === 'yurt') yurt.exit(); if (world === 'museum') museum.exit();
   world = w;
-  if (w === 'map') map.enter(); if (w === 'explore') explore.enter(); if (w === 'yurt') yurt.enter();
+  if (w === 'map') map.enter(); if (w === 'explore') explore.enter(); if (w === 'yurt') yurt.enter(); if (w === 'museum') museum.enter();
 }
 
 // ---------------- навигация ----------------
@@ -88,10 +93,11 @@ function go(v, arg) {
   V.stop();
   const page = $('#page'), root = $('#pageIn');
   $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.go === v || (v === 'sim' && b.dataset.go === 'sims') || (v === 'diag' && b.dataset.go === 'route')));
-  $('#yurtUI').hidden = v !== 'yurt'; $('#hud').hidden = true; $('#touchctl').hidden = true;
+  $('#yurtUI').hidden = v !== 'yurt'; $('#museumUI').hidden = v !== 'museum'; $('#hud').hidden = true; $('#touchctl').hidden = true;
   if (v !== 'map') closeCard();
   if (v === 'hero') { setWorld('map'); map.controls.enabled = false; view = 'hero'; page.hidden = true; document.body.dataset.view = 'hero'; return; }
   if (v === 'map') { if (world === 'explore') backToMap(true); setWorld('map'); view = 'map'; page.hidden = true; document.body.dataset.view = 'map'; map.controls.enabled = !map.vehMode; if (heroT) { map.overview(); heroT = 0; } updateNextBar(); return; }
+  if (v === 'museum') { if (world === 'explore') backToMap(true); setWorld('museum'); view = 'museum'; page.hidden = true; document.body.dataset.view = 'museum'; showMuseum(arg); return; }
   if (v === 'yurt') { setWorld('yurt'); view = 'yurt'; page.hidden = true; document.body.dataset.view = 'yurt'; renderYurt(); V.say(C.sections.yurt, 'Киіз үй-сынып'); return; }
   if (world !== 'map') setWorld('map');
   map.controls.enabled = false;
@@ -111,9 +117,18 @@ let curPage = '', curArg = null;
 $$('[data-go]').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
 Object.assign(app, { go, openPoint: (id, l) => { go('map'); openCard(id, l || 'geo'); map.flyTo(id, 30, 1.2); }, startQuest, startFind, openAuth, refreshUser, questSimDone, seedDemo });
 
+// ---------------- бүйір мәзір және жиылатын панельдер ----------------
+const FOLDS = JSON.parse(localStorage.getItem('geo360-folds') || '{}');
+for (const id in FOLDS) if (FOLDS[id]) document.getElementById(id)?.classList.add('folded');
+document.addEventListener('click', e => { const b = e.target.closest('[data-fold]'); if (!b) return; e.stopPropagation(); const el = document.getElementById(b.dataset.fold); if (!el) return; const f = el.classList.toggle('folded'); FOLDS[b.dataset.fold] = f; localStorage.setItem('geo360-folds', JSON.stringify(FOLDS)); });
+const sbSaved = localStorage.getItem('geo360-sb'); document.body.classList.toggle('sb-fold', sbSaved ? sbSaved === '1' : innerWidth < 1280);
+$('#sideFold').onclick = () => { const f = document.body.classList.toggle('sb-fold'); localStorage.setItem('geo360-sb', f ? '1' : '0'); };
+$('#menuBtn').onclick = () => document.body.classList.toggle('sb-open');
+$$('#nav button').forEach(b => b.addEventListener('click', () => document.body.classList.toggle('sb-open', false)));
+
 // ---------------- hero ----------------
 $('#heroLenses').innerHTML = LENS.map(l => `<span class="lens-chip" style="--c:${l.color}"><i>${ic(l.icon)}</i>${l.name}</span>`).join('');
-$('#heroStats').innerHTML = [[DATA.points.length, '3D нысан'], [6, 'пәндік линза'], [C.diagA.length * 2, 'диагностикалық тапсырма'], [C.quests.length, 'квест-маршрут'], [C.sims.length, 'симуляциялық ойын'], [Object.keys(window.AUDIO_KEYS || {}).length, 'қазақша аудиогид']].map(([n, t]) => `<div><b>${n}</b><small>${t}</small></div>`).join('');
+$('#heroStats').innerHTML = [[DATA.points.length, '3D нысан'], [6, 'пәндік линза'], [C.diagA.length * 2, 'диагностикалық тапсырма'], [C.quests.length, 'квест-маршрут'], [C.sims.length, 'симуляциялық ойын'], [C.museum.floors.length, 'қабатты Бәйтерек-музей'], [Object.keys(window.AUDIO_KEYS || {}).length, 'қазақша аудиогид']].map(([n, t]) => `<div><b>${n}</b><small>${t}</small></div>`).join('');
 $('#loading').hidden = true;
 $('#heroStart').onclick = () => { const u = S.me(); if (S.isTeacher()) go('teacher'); else if (u && !S.isGuest()) go(u.diagA ? 'route' : 'diag', 'A'); else openAuth(); };
 $('#heroGuest').onclick = () => { S.setWho('guest'); refreshUser(); go('map'); V.say(C.sections.guest, 'Қонақ режимі'); };
@@ -224,11 +239,12 @@ function renderLens() {
   });
 }
 function renderLensWheelOnly() { const u = S.me(); const done = Object.fromEntries(LENS.map(l => [l.id, u?.prog.lens[cardId + ':' + l.id] === 1])); const w = $('#wheel'); w.querySelector('svg').outerHTML = wheelSVG(curLens, done); w.querySelectorAll('.lbls button').forEach(b => b.classList.toggle('ok', done[b.dataset.l])); w.querySelectorAll('svg [data-l]').forEach(b => b.onclick = () => { curLens = b.dataset.l; renderLens(); }); }
-function closeCard() { $('#card').hidden = true; cardId = null; }
+function closeCard() { $('#card').hidden = true; cardId = null; explore.unfocus?.(); }
 $('#cardClose').onclick = () => { closeCard(); V.stop(); };
 function showCreature(kind, id) {
   const src = kind === 'fauna' ? DATA.fauna : kind === 'flora' ? DATA.flora : DATA.expo; const f = src.find(x => x.id === id); if (!f) return;
-  cardId = null; $('#card').hidden = false; const list = imgs(id);
+  cardId = null; $('#card').hidden = false; $('#card').classList.toggle('folded', false); const list = imgs(id);
+  if (world === 'explore' && (kind === 'fauna' || kind === 'flora')) explore.focusOn(kind, id);
   $('#cardPh').innerHTML = list[0] ? `<img src="${list[0].src}" alt="${esc(f.name)}">` : '';
   $('#cardKind').innerHTML = `<i></i>${kind === 'fauna' ? 'Фауна' : kind === 'flora' ? 'Флора' : 'EXPO · Цифрлық Қазақстан'}${f.red ? ' · Қызыл кітап' : ''}`; $('#cardKind').style.setProperty('--c', kind === 'flora' ? '#16a34a' : '#b45309');
   $('#cardTitle').textContent = f.name; $('#cardSub').textContent = f.latin || '';
@@ -297,7 +313,7 @@ function startQuest(id) {
 function questSave() { const u = S.me(); if (!u || !quest) return; u.prog.quests[quest.id] = { ...(u.prog.quests[quest.id] || {}), step: quest.i }; S.persist(u); }
 function showQuestStep(intro) {
   const q = QD[quest.id], s = q.steps[quest.i], bar = $('#questBar'); bar.hidden = false; $('#nextBar').hidden = true;
-  const head = `<div class="qb-h"><span class="tag" style="--c:${q.color}">${ic(q.icon)} ${quest.i + 1}/5</span><b>${esc(q.title)}</b><button class="btn ghost sm" id="qbL">${ic('headphones')}</button><button class="btn ghost sm" id="qbX">${ic('x')}</button></div>`;
+  const head = `<div class="qb-h"><span class="tag" style="--c:${q.color}">${ic(q.icon)} ${quest.i + 1}/5</span><b>${esc(q.title)}</b><button class="btn ghost sm" id="qbL">${ic('headphones')}</button><button class="btn ghost sm" data-fold="questBar" title="Жию / ашу">${ic('fold')}</button><button class="btn ghost sm" id="qbX">${ic('x')}</button></div>`;
   if (s.type === 'sim') {
     bar.innerHTML = head + `<p>${esc(s.story)}</p><button class="btn gold" id="qbSim">${ic('game')}Симуляцияны ашу</button>`;
     $('#qbSim').onclick = () => { go('sim', s.sim); };
@@ -326,7 +342,7 @@ function questNext() {
   const q = QD[quest.id]; quest.i++;
   if (quest.i >= q.steps.length) {
     const u = S.me(); if (u) { const was = u.prog.quests[q.id]?.done; u.prog.quests[q.id] = { done: true, step: 5, t: Date.now() }; if (!was) u.points += 20; checkBadges(u, toast); S.persist(u); refreshUser(); }
-    $('#questBar').innerHTML = `<div class="qb-h"><span class="tag" style="--c:${q.color}">${ic('medal')} Мөр басылды</span><b>${esc(q.title)} — аяқталды!</b><button class="btn ghost sm" id="qbX">${ic('x')}</button></div><p>${esc(q.final)}</p><button class="btn gold sm" id="qbR">${ic('route')}Менің маршрутым</button>`;
+    $('#questBar').innerHTML = `<div class="qb-h"><span class="tag" style="--c:${q.color}">${ic('medal')} Мөр басылды</span><b>${esc(q.title)} — аяқталды!</b><button class="btn ghost sm" data-fold="questBar" title="Жию / ашу">${ic('fold')}</button><button class="btn ghost sm" id="qbX">${ic('x')}</button></div><p>${esc(q.final)}</p><button class="btn gold sm" id="qbR">${ic('route')}Менің маршрутым</button>`;
     $('#qbX').onclick = () => { $('#questBar').hidden = true; updateNextBar(); }; $('#qbR').onclick = () => { $('#questBar').hidden = true; go('route'); };
     V.say(q.final, q.title); quest = null; return;
   }
@@ -343,10 +359,10 @@ function startFind() {
   for (const id in map.markers) map.markers[id].el.querySelector('.pin-t').style.visibility = 'hidden';
   findAsk();
 }
-function findAsk() { const f = findState, p = f.list[f.i]; const bar = $('#questBar'); bar.hidden = false; bar.innerHTML = `<div class="qb-h"><span class="tag" style="--c:#0e7490">${ic('target')} ${f.i + 1}/5</span><b>Картадан тап: ${esc(p.name)}</b><button class="btn ghost sm" id="qbX">${ic('x')}</button></div><p>Белгінің атауы жасырылған. ${esc(CATS[p.kind].name)} санатынан ізде. Қате: ${f.miss}</p>`; $('#qbX').onclick = endFind; }
+function findAsk() { const f = findState, p = f.list[f.i]; const bar = $('#questBar'); bar.hidden = false; bar.innerHTML = `<div class="qb-h"><span class="tag" style="--c:#0e7490">${ic('target')} ${f.i + 1}/5</span><b>Картадан тап: ${esc(p.name)}</b><button class="btn ghost sm" data-fold="questBar" title="Жию / ашу">${ic('fold')}</button><button class="btn ghost sm" id="qbX">${ic('x')}</button></div><p>Белгінің атауы жасырылған. ${esc(CATS[p.kind].name)} санатынан ізде. Қате: ${f.miss}</p>`; $('#qbX').onclick = endFind; }
 function findAnswer(id) {
   const f = findState, p = f.list[f.i];
-  if (id === p.id) { V.blip(true); toast('Дұрыс! ' + p.name); map.flyTo(id, 40, 1); f.i++; if (f.i >= 5) { const u = S.me(); const win = f.miss <= 5; if (u && win) { if (!u.prog.games.find) u.points += 15; u.prog.games.find = 1; checkBadges(u, toast); S.persist(u); refreshUser(); } $('#questBar').innerHTML = `<div class="qb-h"><b>Ойын аяқталды: қате саны ${f.miss}</b><button class="btn ghost sm" id="qbX">${ic('x')}</button></div><p>${win ? 'Жарайсың, карта шебері! +15 ұпай' : 'Қате көп болды (5-тен аспауы керек). Қайта ойна!'}</p>`; $('#qbX').onclick = endFind; findState = 'end'; restorePins(); return; } findAsk(); }
+  if (id === p.id) { V.blip(true); toast('Дұрыс! ' + p.name); map.flyTo(id, 40, 1); f.i++; if (f.i >= 5) { const u = S.me(); const win = f.miss <= 5; if (u && win) { if (!u.prog.games.find) u.points += 15; u.prog.games.find = 1; checkBadges(u, toast); S.persist(u); refreshUser(); } $('#questBar').innerHTML = `<div class="qb-h"><b>Ойын аяқталды: қате саны ${f.miss}</b><button class="btn ghost sm" data-fold="questBar" title="Жию / ашу">${ic('fold')}</button><button class="btn ghost sm" id="qbX">${ic('x')}</button></div><p>${win ? 'Жарайсың, карта шебері! +15 ұпай' : 'Қате көп болды (5-тен аспауы керек). Қайта ойна!'}</p>`; $('#qbX').onclick = endFind; findState = 'end'; restorePins(); return; } findAsk(); }
   else { V.blip(false); f.miss++; toast('Бұл — ' + P[id].name + '. Тағы ізде!'); findAsk(); }
 }
 function restorePins() { for (const id in map.markers) map.markers[id].el.querySelector('.pin-t').style.visibility = ''; }
@@ -364,7 +380,7 @@ function renderYurt() {
   yurt.setPeople(people);
   $('#yurtCls').textContent = D.cls.name + (demo ? ' · үлгі көрініс' : '');
   $('#yurtOn').textContent = list.filter(p => p.online).length; $('#yurtAll').textContent = list.length;
-  $('#yurtList').innerHTML = `<h4>Сынып${demo ? ' (үлгі)' : ''}</h4>` + people.map(p => `<div class="yl-item ${p.online ? 'on' : ''}" data-y="${p.id}" style="--c:${p.color}"><span class="av">${initials(p.full)}</span><div><b>${esc(p.full)}</b><small>${p.teacher ? 'мұғалім · төрде' : p.online ? 'желіде' : 'желіден тыс'}${p.u ? ` · ${p.u.points} ұпай` : ''}</small></div></div>`).join('') + (demo ? '<p class="muted" style="font-size:12px;margin-top:10px">Оқушылар тіркелгенде, олар осында өз орнында пайда болады.</p>' : '');
+  $('#yurtList').innerHTML = people.map(p => `<div class="yl-item ${p.online ? 'on' : ''}" data-y="${p.id}" style="--c:${p.color}"><span class="av">${initials(p.full)}</span><div><b>${esc(p.full)}</b><small>${p.teacher ? 'мұғалім · төрде' : p.online ? 'желіде' : 'желіден тыс'}${p.u ? ` · ${p.u.points} ұпай` : ''}</small></div></div>`).join('') + (demo ? '<p class="muted" style="font-size:12px;margin-top:10px">Оқушылар тіркелгенде, олар осында өз орнында пайда болады.</p>' : '');
   $('#yurtList').querySelectorAll('[data-y]').forEach(el => el.onclick = () => yurtPick(el.dataset.y));
   yurt._people = Object.fromEntries(people.map(p => [p.id, p]));
 }
@@ -405,6 +421,8 @@ if (TEST) {
     if (v === 'card') { go('map'); openCard(arg || 'karatau', Q.get('lens') || 'geo'); map.flyTo(arg || 'karatau', 30, .01); }
     else if (v === 'world') { go('map'); await enterPortal(arg || 'aishabibi'); }
     else if (v === 'quest') startQuest(arg || 'silk');
+    else if (v === 'museum') { museum.instant = true; if (arg) forceOpen(+arg); go('museum', arg ? +arg : undefined); await wait(400); if (Q.get('ex')) museum.hooks.onPick({ type: 'ex', id: Q.get('ex') }); if (Q.get('lock')) $('#mFloors .lf.next')?.click(); await wait(1500); }
+    else if (v === 'creature') { go('map'); await enterPortal(arg || 'altai'); const a = explore.animals[0]; if (a) showCreature('fauna', a.id); await wait(2500); }
     else if (v === 'auth') openAuth(arg || 'login');
     else go(v, arg);
     V.stop(); document.body.dataset.ready = '1';

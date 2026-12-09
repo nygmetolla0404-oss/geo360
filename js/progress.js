@@ -44,6 +44,8 @@ export const BADGES = [
   { id: 'sim', name: 'Стратег', d: '2 симуляцияда жеңіске жет', ok: u => Object.values(u.prog.sims).filter(q => q.done).length >= 2, ic: 'game' },
   { id: 'adal', name: 'Адал азамат', d: '5 «Адал азамат» жағдаятын дұрыс шеш', ok: u => Object.entries(u.prog.lens).filter(([k, v]) => v === 1 && k.endsWith(':adal')).length >= 5, ic: 'shield' },
   { id: 'zhambyl', name: 'Жамбыл өлкетанушысы', d: 'Тараз, Айша бибі, Ақыртас, Қаратауға бар', ok: u => ['taraz', 'aishabibi', 'akyrtas', 'karatau'].every(x => u.prog.visited.includes(x)), ic: 'medal' },
+  { id: 'museum', name: 'Бәйтерек шыңында', d: 'Бәйтерек-музейдің 8 қабатын да аш', ok: u => (u.prog.museum?.open.length || 0) >= 8, ic: 'star' },
+  { id: 'treasure', name: 'Қазынашы', d: 'Музейден 15 қазына тап', ok: u => (u.prog.museum?.items.length || 0) >= 15, ic: 'gem' },
   { id: 'route', name: 'Маршрут аяқталды', d: 'Жеке маршруттың барлық қадамын орында', ok: u => !!u.route && routeProgress(u) === 100, ic: 'star' },
 ];
 export function checkBadges(u, toast) {
