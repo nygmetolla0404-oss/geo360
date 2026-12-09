@@ -460,6 +460,17 @@ body[data-view="map"] #questBar, body[data-view="explore"] #questBar { bottom: 1
 #subs { position: fixed; z-index: 50; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(720px, calc(100% - 28px)); display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 10px; border-radius: 18px;
   background: rgba(6, 30, 26, .92); color: #f4eedf; border: 1px solid rgba(240, 213, 142, .35); box-shadow: var(--sh); backdrop-filter: blur(14px); }
 body:has(#questBar:not([hidden])) #subs { bottom: 150px; }
+/* Карта: квест-панель тізім мен карточка арасындағы бос аймаққа, батырмалар жоғары көтеріледі */
+@media (min-width: 1001px) {
+  body[data-view="map"] #questBar { left: calc(var(--L) + 300px); right: 14px; transform: none; width: auto; max-width: 680px; }
+  body[data-view="map"]:has(#card:not([hidden])) #questBar { right: 468px; }
+  body[data-view="map"]:has(#questBar:not([hidden])) #mapTools { bottom: auto; top: 88px; }
+  body[data-view="map"]:has(#questBar:not([hidden])) #nextBar { display: none; }
+  body[data-view="map"] #subs { left: calc(var(--L) + 300px); transform: none; width: min(720px, calc(100% - var(--L) - 314px)); }
+  body[data-view="map"]:has(#card:not([hidden])) #subs { width: min(720px, calc(100% - var(--L) - 768px)); min-width: 260px; }
+}
+#questBar { max-height: calc(100vh - 110px); overflow-y: auto; }
+#questBar:empty { display: none; }
 #subsPlay { width: 42px; height: 42px; border-radius: 13px; flex: none; display: grid; place-items: center; background: linear-gradient(180deg, #f3dc9c, #d4ad52); }
 .eq { display: flex; gap: 3px; align-items: flex-end; height: 18px; }
 .eq i { width: 3px; height: 6px; border-radius: 2px; background: #1d1606; }
